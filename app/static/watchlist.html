@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading System — Watchlist</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+  :root{
+    --bg:        #07090a;
+    --panel:     #0d1212;
+    --panel-2:   #0f1618;
+    --line:      #1b2526;
+    --line-soft: #131c1d;
+    --txt:       #d7e3e0;
+    --muted:     #5f7a76;
+    --muted-2:   #43595a;
+    --long:      #4fe39a;
+    --long-dim:  #1c3a2c;
+    --short:     #ff6b5c;
+    --short-dim: #3a201c;
+    --amber:     #f4b860;
+    --amber-dim: #3a2c14;
+    --violet:    #b18bff;
+    --blue:      #5fc8f4;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  ::selection{ background:var(--long-dim); color:var(--long); }
+
+  body{
+    background:
+      radial-gradient(900px 500px at 100% -10%, rgba(79,227,154,0.05), transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    font-family:'JetBrains Mono', ui-monospace, monospace;
+    font-size:13px;
+    min-height:100vh;
+  }
+  .display{ font-family:'Space Grotesk', sans-serif; }
+
+  /* ── scanning ticker rail (signature element) ── */
+  .rail{
+    background:#000;
+    border-bottom:1px solid var(--line);
+    overflow:hidden;
+    white-space:nowrap;
+    position:relative;
+    height:28px;
+  }
+  .rail::after{
+    content:"";
+    position:absolute; inset:0;
+    background:linear-gradient(90deg, #000 0%, transparent 6%, transparent 94%, #000 100%);
+    pointer-events:none;
+  }
+  .rail-track{
+    display:inline-flex;
+    align-items:center;
+    height:28px;
+    animation: scroll-left 38s linear infinite;
+    padding-left:100%;
+  }
+  .rail-track span{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:0 18px;
+    font-size:11px; font-weight:600; letter-spacing:.03em;
+    color:var(--muted);
+    border-right:1px solid var(--line-soft);
+  }
+  .rail-track .up{ color:var(--long); }
+  .rail-track .down{ color:var(--short); }
+  @keyframes scroll-left{ from{transform:translateX(0);} to{transform:translateX(-100%);} }
+  @media (prefers-reduced-motion: reduce){ .rail-track{ animation:none; padding-left:0; } }
+
+  /* ── Header ── */
+  .header{
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    padding:16px 28px;
+    display:flex;
+    align-items:center;
+    gap:18px;
+  }
+  .brand{ display:flex; align-items:center; gap:11px; }
+  .brand-mark{
+    width:30px; height:30px; border-radius:7px;
+    background:linear-gradient(155deg, var(--long) 0%, #1d8f5e 100%);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:14px; color:#04150d;
+    box-shadow:0 0 0 1px rgba(79,227,154,.25), 0 4px 14px -4px rgba(79,227,154,.4);
+  }
+  .header h1{ font-family:'Space Grotesk',sans-serif; font-size:16px; font-weight:700; color:#eef6f4; letter-spacing:-.01em; }
+  .header .subtitle{ color:var(--muted); font-size:11px; margin-left:2px; letter-spacing:.02em; }
+  .header .spacer{ flex:1; }
+
+  .pulse-wrap{ display:flex; align-items:center; gap:8px; }
+  .pulse-dot{
+    width:7px; height:7px; border-radius:50%;
+    background:var(--long);
+    box-shadow:0 0 0 0 rgba(79,227,154,.6);
+    animation:pulse-beat 2.2s ease-in-out infinite;
+  }
+  .pulse-dot.idle{ background:var(--muted-2); animation:none; }
+  .pulse-dot.err{ background:var(--short); animation:pulse-beat-err 1s ease-in-out infinite; }
+  @keyframes pulse-beat{
+    0%{ box-shadow:0 0 0 0 rgba(79,227,154,.55); }
+    70%{ box-shadow:0 0 0 7px rgba(79,227,154,0); }
+    100%{ box-shadow:0 0 0 0 rgba(79,227,154,0); }
+  }
+  @keyframes pulse-beat-err{
+    0%{ box-shadow:0 0 0 0 rgba(255,107,92,.55); }
+    70%{ box-shadow:0 0 0 7px rgba(255,107,92,0); }
+    100%{ box-shadow:0 0 0 0 rgba(255,107,92,0); }
+  }
+
+  .last-updated{ color:var(--muted); font-size:11px; }
+  .countdown{ color:var(--muted-2); font-size:11px; min-width:104px; text-align:right; font-variant-numeric:tabular-nums; }
+
+  .btn{
+    background:var(--long);
+    color:#04150d;
+    border:none;
+    border-radius:6px;
+    padding:8px 16px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:.02em;
+    cursor:pointer;
+    transition:transform .12s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover{ background:#62f0ab; box-shadow:0 4px 16px -4px rgba(79,227,154,.5); }
+  .btn:active{ transform:translateY(1px); }
+  .btn:disabled{ background:var(--line); color:var(--muted-2); cursor:default; box-shadow:none; }
+  .btn:focus-visible, input:focus-visible{ outline:2px solid var(--blue); outline-offset:2px; }
+
+  /* ── Nav tabs ── */
+  .nav{
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    padding:0 28px;
+    display:flex;
+    gap:2px;
+  }
+  .nav a{
+    color:var(--muted);
+    text-decoration:none;
+    padding:11px 16px;
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:.02em;
+    border-bottom:2px solid transparent;
+    display:block;
+    transition:color .15s ease;
+  }
+  .nav a.active{ color:var(--long); border-color:var(--long); }
+  .nav a:hover{ color:var(--txt); }
+
+  .main{ padding:24px 28px 48px; max-width:1500px; }
+
+  /* ── Status / lookup row ── */
+  .top-row{ display:flex; gap:14px; margin-bottom:16px; align-items:stretch; flex-wrap:wrap; }
+
+  .lookup{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:12px 14px;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    flex:1;
+    min-width:320px;
+  }
+  .lookup-label{ color:var(--muted); font-size:11px; white-space:nowrap; letter-spacing:.02em; }
+  .lookup input{
+    background:var(--bg);
+    border:1px solid var(--line);
+    border-radius:6px;
+    color:var(--txt);
+    padding:7px 11px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;
+    font-weight:600;
+    width:130px;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+  }
+  .lookup input::placeholder{ color:var(--muted-2); text-transform:none; letter-spacing:0; }
+  .lookup input:focus{ outline:none; border-color:var(--long); }
+  .lookup .btn{ padding:7px 14px; }
+  #lookupStatus{ font-size:11px; color:var(--muted); margin-left:auto; }
+
+  .status-bar{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:12px 16px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    font-size:12px;
+    min-width:240px;
+  }
+  .badge{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:4px 10px; border-radius:20px;
+    font-size:11px; font-weight:700; letter-spacing:.02em;
+  }
+  .badge.live{ background:var(--long-dim); color:var(--long); }
+  .badge.loading{ background:var(--line-soft); color:var(--muted); }
+  .badge.error{ background:var(--short-dim); color:var(--short); }
+  #candidateCount{ color:var(--muted); font-size:11px; }
+
+  .lookup-result{
+    margin-top:10px;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:14px 16px;
+    font-size:12px;
+    display:none;
+    width:100%;
+  }
+  .lookup-result pre{
+    white-space:pre-wrap; word-break:break-word;
+    color:var(--txt); font-family:'JetBrains Mono',monospace; font-size:11.5px; line-height:1.6;
+  }
+
+  /* ── Table ── */
+  .table-wrap{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  table{ width:100%; border-collapse:collapse; }
+  thead tr{ background:var(--panel-2); border-bottom:1px solid var(--line); }
+  thead th{
+    text-align:left;
+    padding:11px 14px;
+    color:var(--muted);
+    font-weight:600;
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:.07em;
+    white-space:nowrap;
+  }
+  tbody tr{ border-bottom:1px solid var(--line-soft); transition:background .12s ease; }
+  tbody tr:last-child{ border-bottom:none; }
+  tbody tr:hover{ background:#101817; }
+  tbody tr.is-signal{ background:linear-gradient(90deg, rgba(79,227,154,.06), transparent 40%); }
+  tbody tr.is-signal:hover{ background:linear-gradient(90deg, rgba(79,227,154,.1), #101817 40%); }
+  td{ padding:12px 14px; vertical-align:middle; }
+
+  .epic{ font-family:'Space Grotesk',sans-serif; font-weight:700; color:#eef6f4; font-size:14px; letter-spacing:.01em; }
+
+  .strat-badge{
+    display:inline-block; padding:2px 8px; border-radius:4px;
+    font-size:10px; font-weight:700; letter-spacing:.05em;
+  }
+  .strat-cisd{ background:rgba(95,200,244,.12); color:var(--blue); }
+  .strat-beat{ background:var(--amber-dim); color:var(--amber); }
+  .strat-wait{ background:var(--line-soft); color:var(--muted); }
+
+  .dir-long{ color:var(--long); font-weight:700; font-size:12px; letter-spacing:.02em; }
+  .dir-short{ color:var(--short); font-weight:700; font-size:12px; letter-spacing:.02em; }
+
+  .price{ font-variant-numeric:tabular-nums; }
+  .rr{ font-variant-numeric:tabular-nums; color:var(--blue); font-weight:700; }
+  .rr.good{ color:var(--long); }
+  .rr.bad{ color:var(--short); }
+
+  .conf{ display:flex; gap:3px; }
+  .dot{ width:6px; height:6px; border-radius:50%; }
+  .dot.on{ background:var(--long); box-shadow:0 0 6px rgba(79,227,154,.5); }
+  .dot.off{ background:var(--line); }
+
+  .sweep-tag{
+    display:inline-block; padding:1px 6px; border-radius:3px;
+    font-size:9.5px; font-weight:700; letter-spacing:.03em;
+    background:rgba(177,139,255,.14); color:var(--violet);
+    margin-left:6px; vertical-align:middle;
+  }
+
+  .mini-badge{
+    display:inline-block; padding:2px 8px; border-radius:999px;
+    font-size:10px; font-weight:700; letter-spacing:.02em; text-transform:uppercase;
+  }
+  .mini-gap-up{ background:var(--long-dim); color:var(--long); }
+  .mini-gap-down{ background:var(--short-dim); color:var(--short); }
+  .mini-vwap-above,.mini-ema-bullish,.mini-cisd-bullish,.mini-status-signal,.mini-spread-ok{ background:var(--long-dim); color:var(--long); }
+  .mini-vwap-below,.mini-ema-bearish,.mini-cisd-bearish,.mini-status-blocked,.mini-spread-bad{ background:var(--short-dim); color:var(--short); }
+  .mini-vwap-at_vwap,.mini-ema-mixed,.mini-cisd-none,.mini-status-watching,.mini-status-no_data{ background:var(--line-soft); color:var(--muted); }
+
+  .signal-cell{ min-width:170px; }
+  .signal-title{ font-weight:600; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .signal-sub{ color:var(--muted); font-size:11px; margin-top:4px; }
+  .metric-stack{ display:flex; flex-direction:column; gap:3px; }
+  .metric-main{ font-variant-numeric:tabular-nums; }
+  .metric-sub{ color:var(--muted); font-size:10.5px; }
+
+  /* ── Empty / loading ── */
+  .empty-state{ padding:64px 24px; text-align:center; color:var(--muted); }
+  .empty-state .icon{ font-size:13px; letter-spacing:.3em; color:var(--muted-2); margin-bottom:14px; font-weight:700; }
+  .empty-state p{ font-size:13px; max-width:380px; margin:0 auto; line-height:1.6; }
+
+  .spinner{
+    display:inline-block; width:12px; height:12px;
+    border:2px solid var(--line); border-top-color:var(--long);
+    border-radius:50%; animation:spin .7s linear infinite;
+    vertical-align:middle; margin-right:2px;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  @media (max-width: 880px){
+    .header{ flex-wrap:wrap; }
+    .countdown{ display:none; }
+    .table-wrap{ overflow-x:auto; }
+    table{ min-width:920px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="rail">
+  <div class="rail-track" id="railTrack">
+    <span class="up">▲ AAPL +2.14%</span><span class="down">▼ TSLA −1.38%</span><span class="up">▲ NVDA +3.07%</span><span>SPCX watching</span><span class="down">▼ AMD −0.62%</span><span class="up">▲ MU +4.41%</span><span>9:30–11:00 ET window</span><span class="up">▲ AAPL +2.14%</span><span class="down">▼ TSLA −1.38%</span><span class="up">▲ NVDA +3.07%</span><span>SPCX watching</span><span class="down">▼ AMD −0.62%</span><span class="up">▲ MU +4.41%</span><span>9:30–11:00 ET window</span>
+  </div>
+</div>
+
+<div class="header">
+  <div class="brand">
+    <div class="brand-mark">N</div>
+    <h1>trading_system_v1</h1>
+  </div>
+  <span class="subtitle">intraday scanner — watchlist</span>
+  <div class="spacer"></div>
+  <div class="pulse-wrap">
+    <div class="pulse-dot" id="pulseDot"></div>
+    <span class="last-updated" id="lastUpdated">—</span>
+  </div>
+  <span class="countdown" id="countdown"></span>
+  <button class="btn" id="refreshBtn" onclick="loadWatchlist()">Refresh</button>
+</div>
+
+<nav class="nav">
+  <a href="/">Dashboard</a>
+  <a href="/watchlist.html" class="active">Watchlist</a>
+</nav>
+
+<div class="main">
+
+  <div class="top-row">
+    <div class="lookup">
+      <span class="lookup-label">CHECK SINGLE EPIC</span>
+      <input type="text" id="epicInput" placeholder="e.g. AAPL" maxlength="12"
+             onkeydown="if(event.key==='Enter') lookupEpic()">
+      <button class="btn" onclick="lookupEpic()">Analyse</button>
+      <span id="lookupStatus"></span>
+    </div>
+
+    <div class="status-bar">
+      <span class="badge loading" id="statusBadge">
+        <span class="spinner" id="spinner"></span>
+        <span id="statusText">Loading…</span>
+      </span>
+      <span id="candidateCount"></span>
+    </div>
+  </div>
+
+  <div class="lookup-result" id="lookupResult">
+    <pre id="lookupPre"></pre>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Epic</th>
+          <th>Gap</th>
+          <th>Close</th>
+          <th>VWAP</th>
+          <th>RSI</th>
+          <th>EMA</th>
+          <th>Spread</th>
+          <th>CISD</th>
+          <th>Status / Signal</th>
+          <th>R/R · Conf</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr><td colspan="11">
+          <div class="empty-state">
+            <div class="icon">· · ·</div>
+            <p>Loading watchlist…</p>
+          </div>
+        </td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+  const REFRESH_INTERVAL = 60; // seconds
+  let countdown = REFRESH_INTERVAL;
+  let timer = null;
+
+  function fmt(v, dp = 2) {
+    return v != null ? Number(v).toFixed(dp) : '—';
+  }
+
+  function confDots(n, max = 5) {
+    let html = '<div class="conf">';
+    for (let i = 0; i < max; i++) {
+      html += `<div class="dot ${i < n ? 'on' : 'off'}"></div>`;
+    }
+    return html + '</div>';
+  }
+
+  function rrClass(rr) {
+    if (rr == null) return '';
+    return rr >= 2 ? 'good' : rr < 1 ? 'bad' : '';
+  }
+
+  function badge(text, cls) {
+    return `<span class="mini-badge ${cls}">${text}</span>`;
+  }
+
+  function statusBadge(status) {
+    if (status === 'signal') return badge('Entry Ready', 'mini-status-signal');
+    if (status === 'spread_blocked') return badge('Spread Blocked', 'mini-status-blocked');
+    if (status === 'no_data') return badge('No Data', 'mini-status-no_data');
+    return badge('Watching', 'mini-status-watching');
+  }
+
+  function strategyLabel(strategy) {
+    if (strategy === 'cisd_confirm') return '<span class="strat-badge strat-cisd">CISD</span>';
+    if (strategy === 'beat_confirm') return '<span class="strat-badge strat-beat">BEAT</span>';
+    return '<span class="strat-badge strat-wait">WAIT</span>';
+  }
+
+  function timeAgo(isoStr) {
+    if (!isoStr) return '—';
+    const diff = Math.round((Date.now() - new Date(isoStr).getTime()) / 1000);
+    if (diff < 60) return `${diff}s ago`;
+    return `${Math.round(diff / 60)}m ago`;
+  }
+
+  function renderRow(c) {
+    const sweepTag = c.cisd_fired ? '<span class="sweep-tag">CISD</span>' : '';
+    const gapCls = c.gap_direction === 'up' ? 'mini-gap-up' : 'mini-gap-down';
+    const gapText = c.gap_pct != null ? `${c.gap_pct > 0 ? '+' : ''}${fmt(c.gap_pct, 2)}%` : '—';
+    const vwapCls = `mini-vwap-${c.vwap_position || 'at_vwap'}`;
+    const emaCls = c.ema_trend === 'bullish' ? 'mini-ema-bullish' : c.ema_trend === 'bearish' ? 'mini-ema-bearish' : 'mini-ema-mixed';
+    const cisdCls = c.cisd_direction === 'bullish' ? 'mini-cisd-bullish' : c.cisd_direction === 'bearish' ? 'mini-cisd-bearish' : 'mini-cisd-none';
+    const cisdText = c.cisd_fired ? `${c.cisd_direction || 'fired'}` : 'idle';
+    const spreadText = c.spread_pct != null ? `${fmt(c.spread_pct, 3)}%` : '—';
+    const spreadBadge = c.spread_tradeable ? badge('OK', 'mini-spread-ok') : badge('Wide', 'mini-spread-bad');
+    const rrVal = c.risk_reward != null ? Number(c.risk_reward).toFixed(1) + 'x' : '—';
+    const rrCls = rrClass(c.risk_reward);
+    const signalDir = c.direction === 'long'
+      ? '<span class="dir-long">▲ LONG</span>'
+      : c.direction === 'short'
+        ? '<span class="dir-short">▼ SHORT</span>'
+        : '<span style="color:var(--muted)">—</span>';
+    const signalSub = c.signal
+      ? `Entry ${fmt(c.entry_price, 4)} · Stop ${fmt(c.stop_loss, 4)}`
+      : (c.reason || 'Waiting for setup');
+
+    return `
+      <tr class="${c.status === 'signal' ? 'is-signal' : ''}">
+        <td class="epic">${c.epic}${sweepTag}</td>
+        <td>
+          <div class="metric-stack">
+            <div class="metric-main">${c.gap_pct != null ? badge(gapText, gapCls) : '—'}</div>
+            <div class="metric-sub">Beat ${c.beat_pct != null ? '+' + fmt(c.beat_pct, 1) + '%' : '—'}</div>
+          </div>
+        </td>
+        <td class="price">${fmt(c.last_close, 4)}</td>
+        <td>
+          <div class="metric-stack">
+            <div class="metric-main">${badge((c.vwap_position || 'n/a').replace('_', ' '), vwapCls)}</div>
+            <div class="metric-sub">${c.vwap_distance_pct != null ? fmt(c.vwap_distance_pct, 2) + '%' : '—'}</div>
+          </div>
+        </td>
+        <td>
+          <div class="metric-stack">
+            <div class="metric-main">${fmt(c.rsi, 1)}</div>
+            <div class="metric-sub">RelVol ${fmt(c.rel_vol, 2)}</div>
+          </div>
+        </td>
+        <td>${badge(c.ema_trend || 'n/a', emaCls)}</td>
+        <td>
+          <div class="metric-stack">
+            <div class="metric-main">${spreadText} ${spreadBadge}</div>
+            <div class="metric-sub">ATR ${fmt(c.atr, 4)}</div>
+          </div>
+        </td>
+        <td>${badge(cisdText, cisdCls)}</td>
+        <td class="signal-cell">
+          <div class="signal-title">${statusBadge(c.status)} ${strategyLabel(c.strategy)}</div>
+          <div class="signal-sub">${signalDir} ${signalSub}</div>
+        </td>
+        <td>
+          <div class="metric-stack">
+            <div class="rr ${rrCls}">${rrVal}</div>
+            <div>${confDots(c.confidence)}</div>
+          </div>
+        </td>
+        <td style="color:var(--muted);font-size:11px">${timeAgo(c.analysed_at)}</td>
+      </tr>`;
+  }
+
+  function renderEmpty(msg) {
+    return `<tr><td colspan="11">
+      <div class="empty-state">
+        <div class="icon">NO DATA</div>
+        <p>${msg}</p>
+      </div>
+    </td></tr>`;
+  }
+
+  function setStatus(state, text) {
+    const badgeEl = document.getElementById('statusBadge');
+    const spinner = document.getElementById('spinner');
+    const statusText = document.getElementById('statusText');
+    const pulseDot = document.getElementById('pulseDot');
+    badgeEl.className = 'badge ' + state;
+    spinner.style.display = state === 'loading' ? 'inline-block' : 'none';
+    statusText.textContent = text;
+    pulseDot.className = 'pulse-dot ' + (state === 'error' ? 'err' : state === 'loading' ? 'idle' : '');
+  }
+
+  async function loadWatchlist() {
+    const btn = document.getElementById('refreshBtn');
+    btn.disabled = true;
+    setStatus('loading', 'Analysing…');
+    clearInterval(timer);
+
+    try {
+      const res = await fetch('/watchlist');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const tbody = document.getElementById('tableBody');
+
+      if (data.candidates && data.candidates.length > 0) {
+        tbody.innerHTML = data.candidates.map(renderRow).join('');
+        setStatus('live', 'Live');
+        document.getElementById('candidateCount').textContent =
+          `${data.count} candidate${data.count !== 1 ? 's' : ''} · ${data.signals || 0} entry-ready`;
+      } else {
+        tbody.innerHTML = renderEmpty('No candidates loaded. Run the earnings scanner or wait for fallback symbols.');
+        setStatus('live', 'Live — empty');
+        document.getElementById('candidateCount').textContent = '';
+      }
+
+      const now = new Date();
+      document.getElementById('lastUpdated').textContent =
+        'Updated ' + now.toTimeString().slice(0, 8);
+
+    } catch (err) {
+      setStatus('error', 'Error — ' + err.message);
+      document.getElementById('tableBody').innerHTML =
+        renderEmpty('Could not reach API. Is the server running?');
+    } finally {
+      btn.disabled = false;
+      startCountdown();
+    }
+  }
+
+  function startCountdown() {
+    countdown = REFRESH_INTERVAL;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      countdown--;
+      document.getElementById('countdown').textContent =
+        `Next refresh in ${countdown}s`;
+      if (countdown <= 0) {
+        clearInterval(timer);
+        loadWatchlist();
+      }
+    }, 1000);
+  }
+
+  async function lookupEpic() {
+    const epic = document.getElementById('epicInput').value.trim().toUpperCase();
+    if (!epic) return;
+    const status = document.getElementById('lookupStatus');
+    const resultDiv = document.getElementById('lookupResult');
+    const pre = document.getElementById('lookupPre');
+
+    status.textContent = 'Analysing…';
+    resultDiv.style.display = 'none';
+
+    try {
+      const res = await fetch(`/watchlist/${epic}`);
+      const data = await res.json();
+      pre.textContent = JSON.stringify(data, null, 2);
+      resultDiv.style.display = 'block';
+      status.textContent = data.signal ? '✓ Signal fired' : '— No signal';
+    } catch (err) {
+      status.textContent = '✕ ' + err.message;
+    }
+  }
+
+  loadWatchlist();
+</script>
+</body>
+</html>

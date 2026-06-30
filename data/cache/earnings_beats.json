@@ -1,0 +1,23 @@
+{
+  "written_at": "2026-06-30T10:24:24.450140+00:00",
+  "results": [
+    {
+      "ticker": "AVAV",
+      "epic": "AVAV",
+      "beat": true,
+      "company": "AeroVironment, Inc.",
+      "beat_pct": 25.17,
+      "actual_eps": 1.84,
+      "estimated_eps": 1.47,
+      "surprise_pct": 25.01,
+      "earnings_date": "2026-06-29",
+      "timing": "AMC",
+      "timing_raw": "TAS",
+      "gap_pct": 24.8,
+      "gap_price": 172.1612,
+      "prev_close": 137.95,
+      "gap_source": "premarket",
+      "gap_direction": "up"
+    }
+  ]
+}
